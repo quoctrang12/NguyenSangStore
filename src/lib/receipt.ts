@@ -1,8 +1,5 @@
-import QRCode from 'qrcode';
 import type { Order, ShopSettings } from '../data/types';
-import { bankName } from './banks';
 import { formatDateTime, formatMoney, shortId } from './format';
-import { vietQrPayload } from './vietqr';
 
 const W = 600;
 const PAD = 28;
@@ -14,8 +11,7 @@ type Op =
   | { t: 'text'; text: string; size: number; bold?: boolean; align?: 'left' | 'center' }
   | { t: 'row'; left: string; right: string; size: number; bold?: boolean }
   | { t: 'line' }
-  | { t: 'gap'; h: number }
-  | { t: 'qr'; canvas: HTMLCanvasElement };
+  | { t: 'gap'; h: number };
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(/\s+/);
@@ -63,17 +59,6 @@ export async function renderReceipt(order: Order, shop: ShopSettings): Promise<B
     ops.push({ t: 'row', left: 'Khách đưa', right: formatMoney(order.paid), size: 20 });
     ops.push({ t: 'row', left: 'Tiền thối', right: formatMoney(Math.max(0, order.paid - order.total)), size: 20 });
   }
-  if (order.payment === 'transfer' && shop.bankBin && shop.accountNo) {
-    const qr = document.createElement('canvas');
-    await QRCode.toCanvas(qr, vietQrPayload({ bin: shop.bankBin, accountNo: shop.accountNo, amount: order.total, info: `NS ${shortId(order.id)}` }), {
-      width: 260,
-      margin: 1,
-    });
-    ops.push({ t: 'gap', h: 10 });
-    ops.push({ t: 'qr', canvas: qr });
-    ops.push({ t: 'text', text: `${bankName(shop.bankBin)} · ${shop.accountNo}`, size: 18, align: 'center' });
-    if (shop.accountName) ops.push({ t: 'text', text: shop.accountName.toUpperCase(), size: 18, align: 'center' });
-  }
   ops.push({ t: 'gap', h: 12 });
   ops.push({ t: 'text', text: 'Cảm ơn quý khách!', size: 20, bold: true, align: 'center' });
 
@@ -87,8 +72,7 @@ export async function renderReceipt(order: Order, shop: ShopSettings): Promise<B
     }
     if (op.t === 'row') return { op, h: op.size * 1.45 };
     if (op.t === 'line') return { op, h: 24 };
-    if (op.t === 'gap') return { op, h: op.h };
-    return { op, h: op.canvas.height + 8 };
+    return { op, h: op.h }; // gap
   });
   const H = Math.ceil(layout.reduce((s, l) => s + l.h, 0) + PAD * 2);
 
@@ -123,8 +107,6 @@ export async function renderReceipt(order: Order, shop: ShopSettings): Promise<B
       ctx.lineTo(W - PAD, y + 11);
       ctx.stroke();
       ctx.setLineDash([]);
-    } else if (op.t === 'qr') {
-      ctx.drawImage(op.canvas, (W - op.canvas.width) / 2, y);
     }
     y += h;
   }

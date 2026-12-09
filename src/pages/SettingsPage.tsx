@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { QrCode } from '../components/QrCode';
 import { Sheet } from '../components/Sheet';
 import { backend } from '../data';
 import { DEFAULT_SETTINGS, type ShopSettings } from '../data/types';
-import { BANKS, bankName } from '../lib/banks';
 import { backupBlob, backupFileName, buildBackup, dataUrlToBlob, getLastBackup, markBackedUp, readBackupFile, type BackupFile } from '../lib/backup';
 import { parseProductFile, productsCsv, templateCsv, type ImportRow } from '../lib/excel';
 import { formatDateTime, normalizeText } from '../lib/format';
@@ -13,7 +11,6 @@ import type { FontScale, Theme } from '../lib/prefs';
 import { shareOrDownload } from '../lib/share';
 import { playSound } from '../lib/sound';
 import { supabase } from '../lib/supabase';
-import { vietQrPayload } from '../lib/vietqr';
 import { useDebts } from '../state/debts';
 import { useProducts } from '../state/products';
 import { useSettings } from '../state/settings';
@@ -38,7 +35,6 @@ export function SettingsPage() {
       </header>
       <main className="content">
         <ShopPanel />
-        <BankPanel />
         <DisplayPanel />
         <ExcelPanel />
         <DataPanel />
@@ -93,93 +89,6 @@ function ShopPanel() {
         </label>
         <button className="btn primary" disabled={busy}>
           Lưu
-        </button>
-      </form>
-    </section>
-  );
-}
-
-function BankPanel() {
-  const { shop, saveShop } = useSettings();
-  const toast = useToast();
-  const known = BANKS.some((b) => b.bin === shop.bankBin);
-  const [bin, setBin] = useState(shop.bankBin);
-  const [other, setOther] = useState(!known && Boolean(shop.bankBin));
-  const [accountNo, setAccountNo] = useState(shop.accountNo);
-  const [accountName, setAccountName] = useState(shop.accountName);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setBin(shop.bankBin);
-    setAccountNo(shop.accountNo);
-    setAccountName(shop.accountName);
-  }, [shop.bankBin, shop.accountNo, shop.accountName]);
-
-  return (
-    <section className="panel" id="bank">
-      <h2>Chuyển khoản (mã QR)</h2>
-      <p className="muted small">Khi khách chọn chuyển khoản, app hiện mã QR có sẵn số tiền – khách quét bằng app ngân hàng bất kỳ.</p>
-      <form
-        className="form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          try {
-            await saveShop({ bankBin: bin.trim(), accountNo: accountNo.replace(/\s/g, ''), accountName: accountName.trim() });
-            toast('Đã lưu tài khoản');
-          } catch (err) {
-            toast(errMsg(err));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label className="field">
-          <span>Ngân hàng</span>
-          <select
-            value={other ? '__other' : bin}
-            onChange={(e) => {
-              if (e.target.value === '__other') {
-                setOther(true);
-                setBin('');
-              } else {
-                setOther(false);
-                setBin(e.target.value);
-              }
-            }}
-          >
-            <option value="">— Chọn ngân hàng —</option>
-            {BANKS.map((b) => (
-              <option key={b.bin} value={b.bin}>
-                {b.name}
-              </option>
-            ))}
-            <option value="__other">Ngân hàng khác (nhập mã BIN)</option>
-          </select>
-        </label>
-        {other && (
-          <label className="field">
-            <span>Mã BIN ngân hàng (6 số)</span>
-            <input value={bin} onChange={(e) => setBin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" />
-          </label>
-        )}
-        <label className="field">
-          <span>Số tài khoản</span>
-          <input value={accountNo} onChange={(e) => setAccountNo(e.target.value.replace(/[^\dA-Za-z]/g, ''))} inputMode="numeric" autoComplete="off" />
-        </label>
-        <label className="field">
-          <span>Tên chủ tài khoản</span>
-          <input value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="NGUYEN VAN A" autoComplete="off" />
-        </label>
-        {bin.length === 6 && accountNo.length >= 6 && (
-          <div className="qr-box">
-            <QrCode value={vietQrPayload({ bin, accountNo })} size={180} />
-            <span className="muted small">
-              Mã thử (không có số tiền): {bankName(bin)} · {accountNo}. Hãy quét thử bằng app ngân hàng để kiểm tra đúng tên.
-            </span>
-          </div>
-        )}
-        <button className="btn primary" disabled={busy}>
-          Lưu tài khoản
         </button>
       </form>
     </section>
@@ -407,7 +316,7 @@ function DataPanel() {
       const orderIds = new Set((await backend.list('orders')).map((o) => o.id));
       for (const o of b.orders) if (!orderIds.has(o.id)) (await backend.insert('orders', o), extra++);
     }
-    if (b.settings && !shop.accountNo) await saveShop({ ...b.settings });
+    if (b.settings && !shop.address && !shop.phone) await saveShop({ ...b.settings });
     await Promise.all([reload(true), debts.reload()]);
     return { added, skipped, extra };
   }

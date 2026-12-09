@@ -87,9 +87,6 @@ export interface ShopSettings {
   storeName: string;
   address: string;
   phone: string;
-  bankBin: string;
-  accountNo: string;
-  accountName: string;
   lowStockDefault: number;
 }
 
@@ -97,9 +94,6 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   storeName: 'Tạp hoá Nguyễn Sang',
   address: '',
   phone: '',
-  bankBin: '',
-  accountNo: '',
-  accountName: '',
   lowStockDefault: 5,
 };
 

@@ -214,7 +214,7 @@ export function ReportPage() {
             <BarChart bars={bars} ariaLabel={`Biểu đồ doanh thu, tổng ${formatMoney(stats.revenue)}`} />
           )}
           <div className="pay-split">
-            {(['cash', 'transfer', 'debt'] as const).map((k) => (
+            {(['cash', 'debt', 'transfer'] as const).filter((k) => k !== 'transfer' || stats.byPay.transfer > 0).map((k) => (
               <div key={k}>
                 <span className="muted small">{PAYMENT_LABEL[k]}</span>
                 <strong>{formatMoney(stats.byPay[k])}</strong>

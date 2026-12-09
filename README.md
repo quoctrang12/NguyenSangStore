@@ -12,7 +12,7 @@
 - **Bán theo đơn vị**: lẻ (gói) / lốc / thùng với giá riêng; tồn kho trừ đúng số gói.
 - **Nhiều giỏ cùng lúc** (Khách 1, Khách 2…) khi đông khách.
 - **Sửa giá tạm** cho 1 món (bấm vào giá trong giỏ).
-- Thanh toán **tiền mặt** (gợi ý tiền khách đưa, tính tiền thối), **chuyển khoản** (mã **VietQR** có sẵn số tiền – app ngân hàng nào cũng quét được), hoặc **ghi nợ**.
+- Thanh toán **tiền mặt** (gợi ý tiền khách đưa, tính tiền thối) hoặc **ghi nợ**.
 - **Gửi hoá đơn dạng ảnh** qua Zalo/Messenger.
 
 **Quản lý**
@@ -92,7 +92,7 @@ supabase/schema.sql      Tạo bảng, phân quyền, kho ảnh, hàm ghi đơn 
 src/data/                Lớp lưu trữ: Supabase (đám mây) / IndexedDB (trên máy) / hàng đợi khi mất mạng
 src/state/               Sản phẩm, nhiều giỏ hàng, sổ nợ, cài đặt, đồng bộ
 src/pages/               Bán hàng, Thêm/Sửa SP, Giỏ hàng, Sổ nợ, Báo cáo, Đơn hàng, Cài đặt, Đăng nhập
-src/lib/                 Tiền tệ, nén ảnh, VietQR, hoá đơn ảnh, Excel, giọng nói, sao lưu
+src/lib/                 Tiền tệ, nén ảnh, hoá đơn ảnh, Excel, giọng nói, sao lưu
 src/components/          Thanh điều hướng, máy quét mã vạch, biểu đồ, bảng trượt…
 public/sw.js             Service worker cho chế độ mất mạng
 ```

@@ -4,14 +4,11 @@ import { CustomerPicker } from '../components/CustomerPicker';
 import { Icon } from '../components/Icon';
 import { MoneyInput } from '../components/MoneyInput';
 import { ProductImage } from '../components/ProductImage';
-import { QrCode } from '../components/QrCode';
 import { Sheet } from '../components/Sheet';
 import type { Order, Payment } from '../data/types';
-import { bankName } from '../lib/banks';
 import { formatMoney, formatNumber, parseNumber, shortId } from '../lib/format';
 import { PAYMENT_LABEL, renderReceipt } from '../lib/receipt';
 import { shareOrDownload } from '../lib/share';
-import { vietQrPayload } from '../lib/vietqr';
 import { useCart, type CartLine } from '../state/cart';
 import { useDebts } from '../state/debts';
 import { useProducts } from '../state/products';
@@ -32,7 +29,6 @@ export function CartPage() {
   const { active, carts, subtotal, total, totalQty } = cart;
   const { products } = useProducts();
   const { customers } = useDebts();
-  const { shop } = useSettings();
   const sync = useSync();
   const toast = useToast();
   const [payment, setPayment] = useState<Payment>('cash');
@@ -44,7 +40,6 @@ export function CartPage() {
   const change = (paid ?? 0) - total;
   const suggestions = useMemo(() => suggestPaid(total), [total]);
   const stockOf = useMemo(() => new Map(products.map((p) => [p.id, p.stock])), [products]);
-  const hasBank = Boolean(shop.bankBin && shop.accountNo);
 
   async function finish() {
     if (payment === 'debt' && !customerId) return toast('Chọn khách ghi nợ');
@@ -185,7 +180,7 @@ export function CartPage() {
               </div>
 
               <div className="segmented" role="radiogroup" aria-label="Hình thức thanh toán">
-                {(['cash', 'transfer', 'debt'] as Payment[]).map((p) => (
+                {(['cash', 'debt'] as Payment[]).map((p) => (
                   <button key={p} role="radio" aria-checked={payment === p} className={payment === p ? 'active' : ''} onClick={() => setPayment(p)}>
                     {PAYMENT_LABEL[p]}
                   </button>
@@ -214,23 +209,6 @@ export function CartPage() {
                 </>
               )}
 
-              {payment === 'transfer' &&
-                (hasBank ? (
-                  <div className="qr-box">
-                    <QrCode value={vietQrPayload({ bin: shop.bankBin, accountNo: shop.accountNo, amount: total, info: `NS ${shortId(active.id)}` })} />
-                    <div className="qr-amount">{formatMoney(total)}</div>
-                    <div className="muted small">
-                      {bankName(shop.bankBin)} · {shop.accountNo}
-                      {shop.accountName && ` · ${shop.accountName.toUpperCase()}`}
-                    </div>
-                    <div className="muted small">Nội dung: NS {shortId(active.id)}</div>
-                  </div>
-                ) : (
-                  <div className="alert info">
-                    Chưa có tài khoản ngân hàng để tạo QR. <Link to="/cai-dat#bank">Vào Cài đặt để thêm</Link>
-                  </div>
-                ))}
-
               {payment === 'debt' && (
                 <div className="field">
                   <span>Khách ghi nợ</span>
@@ -239,7 +217,7 @@ export function CartPage() {
               )}
 
               <button className="btn primary big" disabled={busy || (payment === 'debt' && !customerId)} onClick={() => void finish()}>
-                {busy ? 'Đang lưu…' : payment === 'debt' ? 'Ghi nợ & hoàn tất' : payment === 'transfer' ? 'Đã nhận chuyển khoản' : 'Hoàn tất đơn'}
+                {busy ? 'Đang lưu…' : payment === 'debt' ? 'Ghi nợ & hoàn tất' : 'Hoàn tất đơn'}
               </button>
             </section>
           </>
