@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../components/Icon';
 import { repo } from '../data/repo';
 import { buildBackup, getLastBackup, readBackupFile, restoreBackup, saveBackupFile } from '../lib/backup';
@@ -110,14 +110,62 @@ export function SettingsPage() {
           {error && <div className="alert">{error}</div>}
         </section>
 
-        {supabase && (
-          <section className="panel">
-            <button className="btn big" onClick={() => confirm('Đăng xuất?') && void supabase?.auth.signOut()}>
-              <Icon name="logout" /> Đăng xuất
-            </button>
-          </section>
-        )}
+        {supabase && <AccountPanel />}
       </main>
     </div>
+  );
+}
+
+function AccountPanel() {
+  const [email, setEmail] = useState<string | null>(null);
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    void supabase?.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
+  }, []);
+
+  async function changePassword(e: FormEvent) {
+    e.preventDefault();
+    if (pw.length < 8) return setMsg({ ok: false, text: 'Mật khẩu cần ít nhất 8 ký tự' });
+    if (pw !== pw2) return setMsg({ ok: false, text: 'Hai lần nhập mật khẩu không khớp' });
+    setBusy(true);
+    setMsg(null);
+    const { error } = await supabase!.auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) setMsg({ ok: false, text: error.message });
+    else {
+      setPw('');
+      setPw2('');
+      setMsg({ ok: true, text: 'Đã đổi mật khẩu' });
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Tài khoản</h2>
+      {email && <p className="muted small">Đang đăng nhập: {email}</p>}
+      <form className="form" onSubmit={changePassword}>
+        <label className="field">
+          <span>Mật khẩu mới</span>
+          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
+        </label>
+        <label className="field">
+          <span>Nhập lại mật khẩu mới</span>
+          <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" />
+        </label>
+        {msg && (msg.ok ? <p className="ok">{msg.text}</p> : <div className="alert">{msg.text}</div>)}
+        <button className="btn big" disabled={busy || !pw}>
+          {busy ? 'Đang đổi…' : 'Đổi mật khẩu'}
+        </button>
+      </form>
+      <div className="stack">
+        <button className="btn big" onClick={() => confirm('Đăng xuất?') && void supabase?.auth.signOut()}>
+          <Icon name="logout" /> Đăng xuất
+        </button>
+      </div>
+    </section>
   );
 }
