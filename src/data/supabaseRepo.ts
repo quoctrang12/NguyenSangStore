@@ -77,6 +77,12 @@ export function createSupabaseRepo(sb: SupabaseClient): ProductRepo {
         price: input.price,
         updated_at: new Date().toISOString(),
       };
+      // Lấy đường dẫn ảnh hiện tại từ CSDL (không tin dữ liệu trên máy có thể đã cũ)
+      let oldPath = prev.imagePath;
+      if (input.image || input.removeImage) {
+        const { data: cur } = await sb.from('products').select('image_path').eq('id', prev.id).single();
+        if (cur) oldPath = (cur as Pick<Row, 'image_path'>).image_path;
+      }
       let newImg: { path: string; url: string } | null = null;
       if (input.image) {
         newImg = await uploadImage(input.image);
@@ -92,14 +98,17 @@ export function createSupabaseRepo(sb: SupabaseClient): ProductRepo {
         await deleteImage(newImg?.path);
         throw new Error(error.message);
       }
-      if (input.image || input.removeImage) await deleteImage(prev.imagePath);
+      if ((input.image || input.removeImage) && oldPath !== newImg?.path) await deleteImage(oldPath);
       return fromRow(data as Row);
     },
 
     async remove(product: Product) {
-      const { error } = await sb.from('products').delete().eq('id', product.id);
+      // Lấy đường dẫn ảnh từ chính dòng vừa xoá để xoá đúng file ảnh
+      const { data, error } = await sb.from('products').delete().eq('id', product.id).select('image_path');
       if (error) throw new Error(error.message);
-      await deleteImage(product.imagePath);
+      const paths = new Set((data as Pick<Row, 'image_path'>[]).map((r) => r.image_path));
+      if (product.imagePath) paths.add(product.imagePath);
+      for (const path of paths) await deleteImage(path);
     },
   };
 }

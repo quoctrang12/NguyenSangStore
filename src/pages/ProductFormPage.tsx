@@ -27,6 +27,14 @@ export function ProductFormPage() {
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  // Nếu người dùng đã rời trang trong lúc đang lưu thì không tự chuyển trang nữa
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // Điền sẵn dữ liệu khi sửa (hoặc tên đang tìm khi bấm "Thêm …" từ trang tìm kiếm)
   useEffect(() => {
@@ -106,10 +114,11 @@ export function ProductFormPage() {
       if (product) {
         await update(product, { name: trimmed, price, image, removeImage });
         toast('Đã cập nhật');
-        navigate(-1);
+        if (alive.current) navigate(-1);
       } else {
         await create({ name: trimmed, price, image });
         toast(`Đã thêm “${trimmed}”`);
+        if (!alive.current) return;
         if (addAnother) resetForNext();
         else navigate('/');
       }
@@ -127,7 +136,7 @@ export function ProductFormPage() {
       await remove(product);
       cart.removeLine(product.id);
       toast('Đã xoá');
-      navigate('/', { replace: true });
+      if (alive.current) navigate('/', { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);

@@ -24,6 +24,12 @@ insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do nothing;
 
+-- Cần quyền đọc thì thao tác xoá/ghi đè ảnh qua API mới hoạt động
+drop policy if exists "owner read images" on storage.objects;
+create policy "owner read images" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'product-images');
+
 drop policy if exists "owner upload images" on storage.objects;
 create policy "owner upload images" on storage.objects
   for insert to authenticated
