@@ -15,7 +15,8 @@ export async function GET(request: Request) {
   }
 
   const res = await fetch(`${url}/rest/v1/products?select=id&limit=1`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
+    // Chỉ gửi apikey: hợp với cả anon key (cũ) lẫn publishable key (mới)
+    headers: { apikey: key },
   });
   return Response.json({ ok: res.ok, status: res.status, at: new Date().toISOString() }, { status: res.ok ? 200 : 502 });
 }
