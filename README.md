@@ -7,11 +7,11 @@
 **Bán hàng**
 - Danh sách sản phẩm dạng **lưới** hoặc **danh sách gọn**; **lọc theo nhóm hàng**, lọc **sắp hết**; **sắp xếp** theo tên, bán chạy, giá, mới thêm.
 - **Tìm kiếm** theo tên *không cần gõ dấu*, theo **mã vạch**, hoặc **bằng giọng nói** (nút micro).
-- **Quét mã vạch bằng camera** để thêm vào giỏ liên tục; mã chưa có thì bấm thêm sản phẩm mới với mã đó.
+- **Quét mã vạch bằng camera** để thêm vào giỏ liên tục, có **tiếng bíp** (mã chưa có thì kêu 2 tiếng trầm và cho thêm sản phẩm mới với mã đó).
 - **Nút −/+ ngay trên thẻ** sản phẩm và **thanh tổng tiền** luôn hiện ở trang bán hàng.
 - **Bán theo đơn vị**: lẻ (gói) / lốc / thùng với giá riêng; tồn kho trừ đúng số gói.
 - **Nhiều giỏ cùng lúc** (Khách 1, Khách 2…) khi đông khách.
-- **Sửa giá tạm** cho 1 món, **giảm giá**, nút **bớt lẻ**, −5%, −10%.
+- **Sửa giá tạm** cho 1 món (bấm vào giá trong giỏ).
 - Thanh toán **tiền mặt** (gợi ý tiền khách đưa, tính tiền thối), **chuyển khoản** (mã **VietQR** có sẵn số tiền – app ngân hàng nào cũng quét được), hoặc **ghi nợ**.
 - **Gửi hoá đơn dạng ảnh** qua Zalo/Messenger.
 
@@ -26,7 +26,7 @@
 - **Dùng khi mất mạng**: vẫn xem sản phẩm và bán hàng; đơn được giữ lại và tự đồng bộ khi có mạng.
 - **Cỡ chữ** Vừa / Lớn / Rất lớn; giao diện **Sáng / Tối / Theo máy**.
 - Có thể “Thêm vào Màn hình chính” để mở như một app.
-- **Đăng nhập**: chỉ tài khoản của bạn mới vào được.
+- **Đăng nhập bằng số điện thoại**: chỉ cần nhập một số trong danh sách (sửa ở *Cài đặt → Số điện thoại được vào*). Nhập sai nhiều lần sẽ bị khoá 15 phút. Vẫn đăng nhập được bằng email & mật khẩu.
 
 ## Dữ liệu lưu ở đâu?
 
@@ -68,6 +68,8 @@ và còn khôi phục được trong 90 ngày, nhưng gói Free **không có sao
 3. Mở **Environment Variables**, thêm:
    - `VITE_SUPABASE_URL` = Project URL
    - `VITE_SUPABASE_ANON_KEY` = anon / publishable key
+   - `SUPABASE_SECRET_KEY` = secret key (Supabase → Project Settings → API Keys) – dùng cho đăng nhập bằng số điện thoại, **không** đặt tên bắt đầu bằng `VITE_`
+   - (tuỳ chọn) `LOGIN_EMAIL` = email tài khoản Supabase mà số điện thoại sẽ vào (mặc định `admin@nguyensang.store`)
    - (tuỳ chọn) `CRON_SECRET` = một chuỗi ngẫu nhiên bất kỳ, để chỉ Vercel Cron gọi được `/api/keep-alive`
 4. **Deploy**. Vercel tự đăng ký Cron từ `vercel.json` (xem ở tab **Settings → Cron Jobs**).
 5. Mở link trên điện thoại → đăng nhập → (Safari: Chia sẻ → *Thêm vào MH chính*; Chrome: ⋮ → *Thêm vào màn hình chính*).

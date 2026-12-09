@@ -48,7 +48,6 @@ interface CartState {
   setQty(key: string, qty: number): void;
   setPrice(key: string, price: number): void;
   removeLine(key: string): void;
-  setDiscount(amount: number): void;
   newCart(): void;
   switchCart(id: string): void;
   closeCart(id: string): void;
@@ -185,7 +184,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const removeLine = useCallback((key: string) => mutateActive((c) => ({ ...c, lines: c.lines.filter((l) => l.key !== key) })), [mutateActive]);
-  const setDiscount = useCallback((amount: number) => mutateActive((c) => ({ ...c, discount: Math.max(0, amount) })), [mutateActive]);
 
   const newCart = useCallback(
     () =>
@@ -228,7 +226,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CartState>(() => {
     const active = state.carts.find((c) => c.id === state.activeId) ?? state.carts[0];
     const subtotal = active.lines.reduce((s, l) => s + l.qty * l.price, 0);
-    const discount = Math.min(active.discount, subtotal);
     const baseMap = new Map<string, number>();
     const countMap = new Map<string, number>();
     for (const l of active.lines) {
@@ -239,7 +236,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       carts: state.carts,
       active,
       subtotal,
-      total: subtotal - discount,
+      total: subtotal, // không còn giảm giá trong giỏ
       totalQty: active.lines.reduce((s, l) => s + l.qty, 0),
       baseQtyOf: (id) => baseMap.get(id) ?? 0,
       countOf: (id) => countMap.get(id) ?? 0,
@@ -247,13 +244,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQty,
       setPrice,
       removeLine,
-      setDiscount,
       newCart,
       switchCart,
       closeCart,
       resetActive,
     };
-  }, [state, add, setQty, setPrice, removeLine, setDiscount, newCart, switchCart, closeCart, resetActive]);
+  }, [state, add, setQty, setPrice, removeLine, newCart, switchCart, closeCart, resetActive]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -41,12 +41,10 @@ export function CartPage() {
   const [editing, setEditing] = useState<CartLine | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Order | null>(null);
-  const discount = Math.min(active.discount, subtotal);
   const change = (paid ?? 0) - total;
   const suggestions = useMemo(() => suggestPaid(total), [total]);
   const stockOf = useMemo(() => new Map(products.map((p) => [p.id, p.stock])), [products]);
   const hasBank = Boolean(shop.bankBin && shop.accountNo);
-  const remainder = subtotal % 1000;
 
   async function finish() {
     if (payment === 'debt' && !customerId) return toast('Chọn khách ghi nợ');
@@ -64,7 +62,7 @@ export function CartPage() {
       createdAt: new Date().toISOString(),
       items,
       subtotal,
-      discount,
+      discount: 0,
       total,
       costTotal: items.every((i) => i.cost !== null) ? items.reduce((s, i) => s + (i.cost ?? 0) * i.qty, 0) : null,
       payment,
@@ -182,32 +180,7 @@ export function CartPage() {
 
             <section className="checkout">
               <div className="total-row">
-                <span>Tạm tính ({totalQty} món)</span>
-                <span>{formatMoney(subtotal)}</span>
-              </div>
-              <div className="discount-row">
-                <span>Giảm giá</span>
-                <MoneyInput value={active.discount || null} onChange={(v) => cart.setDiscount(v ?? 0)} thousands={false} ariaLabel="Giảm giá" />
-              </div>
-              <div className="chips">
-                {remainder > 0 && (
-                  <button className="chip-btn" onClick={() => cart.setDiscount(remainder)}>
-                    Bớt lẻ {formatNumber(remainder)}
-                  </button>
-                )}
-                {[5, 10].map((pct) => (
-                  <button key={pct} className="chip-btn" onClick={() => cart.setDiscount(Math.round((subtotal * pct) / 100 / 1000) * 1000)}>
-                    −{pct}%
-                  </button>
-                ))}
-                {active.discount > 0 && (
-                  <button className="chip-btn" onClick={() => cart.setDiscount(0)}>
-                    Bỏ giảm
-                  </button>
-                )}
-              </div>
-              <div className="total-row">
-                <span>Tổng cộng</span>
+                <span>Tổng cộng ({totalQty} món)</span>
                 <strong className="total">{formatMoney(total)}</strong>
               </div>
 
