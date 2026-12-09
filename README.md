@@ -4,12 +4,29 @@
 
 ## Chức năng
 
-- **Sản phẩm**: thêm / sửa / xoá; mỗi sản phẩm có ảnh (chụp bằng camera hoặc chọn từ thư viện, tự nén nhỏ), tên, giá.
-- **Tìm kiếm** theo tên, *không cần gõ dấu* (gõ `sua` ra “Sữa”, `duong` ra “Đường”).
-- **Giỏ hàng / tính tiền**: bấm “Thêm” trên sản phẩm, chỉnh số lượng, xem tổng tiền, nhập tiền khách đưa (có nút gợi ý 50.000, 100.000…) → hiện **tiền thối**.
-- **Sao lưu / khôi phục**: xuất toàn bộ sản phẩm (kèm ảnh) ra 1 file `.json`, nhập lại khi cần. Có chấm cam nhắc khi quá 7 ngày chưa sao lưu.
-- **Đăng nhập**: chỉ tài khoản của bạn mới vào được.
+**Bán hàng**
+- Danh sách sản phẩm dạng **lưới** hoặc **danh sách gọn**; **lọc theo nhóm hàng**, lọc **sắp hết**; **sắp xếp** theo tên, bán chạy, giá, mới thêm.
+- **Tìm kiếm** theo tên *không cần gõ dấu*, theo **mã vạch**, hoặc **bằng giọng nói** (nút micro).
+- **Quét mã vạch bằng camera** để thêm vào giỏ liên tục; mã chưa có thì bấm thêm sản phẩm mới với mã đó.
+- **Nút −/+ ngay trên thẻ** sản phẩm và **thanh tổng tiền** luôn hiện ở trang bán hàng.
+- **Bán theo đơn vị**: lẻ (gói) / lốc / thùng với giá riêng; tồn kho trừ đúng số gói.
+- **Nhiều giỏ cùng lúc** (Khách 1, Khách 2…) khi đông khách.
+- **Sửa giá tạm** cho 1 món, **giảm giá**, nút **bớt lẻ**, −5%, −10%.
+- Thanh toán **tiền mặt** (gợi ý tiền khách đưa, tính tiền thối), **chuyển khoản** (mã **VietQR** có sẵn số tiền – app ngân hàng nào cũng quét được), hoặc **ghi nợ**.
+- **Gửi hoá đơn dạng ảnh** qua Zalo/Messenger.
+
+**Quản lý**
+- Sản phẩm: ảnh, tên, giá, đơn vị, mã vạch, nhóm hàng, **giá nhập** (tự tính lãi), **tồn kho** + ngưỡng báo sắp hết, nút **nhập thêm hàng**.
+- **Sổ nợ**: danh sách khách đang nợ, ghi nợ/khách trả, lịch sử, gọi điện nhanh.
+- **Báo cáo**: doanh thu, tiền lãi, số đơn theo hôm nay / hôm qua / 7 ngày / 30 ngày / tháng; biểu đồ theo giờ/ngày; món bán chạy; danh sách cần nhập hàng; xem/xoá từng đơn (xoá đơn thì cộng lại kho).
+- **Nhập sản phẩm hàng loạt từ Excel (.xlsx) hoặc CSV**, tải file mẫu, xuất danh sách.
+- **Sao lưu / khôi phục** toàn bộ (sản phẩm kèm ảnh, đơn hàng, sổ nợ, cài đặt) ra 1 file `.json`.
+
+**Tiện ích**
+- **Dùng khi mất mạng**: vẫn xem sản phẩm và bán hàng; đơn được giữ lại và tự đồng bộ khi có mạng.
+- **Cỡ chữ** Vừa / Lớn / Rất lớn; giao diện **Sáng / Tối / Theo máy**.
 - Có thể “Thêm vào Màn hình chính” để mở như một app.
+- **Đăng nhập**: chỉ tài khoản của bạn mới vào được.
 
 ## Dữ liệu lưu ở đâu?
 
@@ -34,6 +51,7 @@ và còn khôi phục được trong 90 ngày, nhưng gói Free **không có sao
 
 1. Vào <https://supabase.com> → đăng ký → **New project** (Region nên chọn Singapore).
 2. Vào **SQL Editor** → **New query** → dán toàn bộ nội dung file [`supabase/schema.sql`](supabase/schema.sql) → **Run**.
+   *(Khi nâng cấp app có thêm bảng/cột mới, chạy lại file này – an toàn, không mất dữ liệu.)*
 3. Tạo tài khoản đăng nhập cho bạn: **Authentication → Users → Add user → Create new user**,
    nhập email + mật khẩu, tick **Auto Confirm User**.
 4. Tắt đăng ký tự do để người khác không tạo được tài khoản:
@@ -68,9 +86,11 @@ npm run dev                  # mở link hiện ra; điện thoại cùng Wi-Fi 
 
 ```
 api/keep-alive.ts        Hàm Vercel chạy hằng ngày giữ Supabase hoạt động
-supabase/schema.sql      Tạo bảng, phân quyền, kho ảnh
-src/data/                Lớp lưu trữ: supabaseRepo (đám mây) / localRepo (trên máy)
-src/state/               Trạng thái sản phẩm, giỏ hàng, thông báo
-src/pages/               Các màn hình: Sản phẩm, Thêm/Sửa, Giỏ hàng, Cài đặt, Đăng nhập
-src/lib/                 Định dạng tiền, nén ảnh, sao lưu
+supabase/schema.sql      Tạo bảng, phân quyền, kho ảnh, hàm ghi đơn (chạy lại được nhiều lần)
+src/data/                Lớp lưu trữ: Supabase (đám mây) / IndexedDB (trên máy) / hàng đợi khi mất mạng
+src/state/               Sản phẩm, nhiều giỏ hàng, sổ nợ, cài đặt, đồng bộ
+src/pages/               Bán hàng, Thêm/Sửa SP, Giỏ hàng, Sổ nợ, Báo cáo, Đơn hàng, Cài đặt, Đăng nhập
+src/lib/                 Tiền tệ, nén ảnh, VietQR, hoá đơn ảnh, Excel, giọng nói, sao lưu
+src/components/          Thanh điều hướng, máy quét mã vạch, biểu đồ, bảng trượt…
+public/sw.js             Service worker cho chế độ mất mạng
 ```

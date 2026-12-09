@@ -31,3 +31,22 @@ export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** 8 ký tự đầu của mã đơn, viết hoa: dùng làm mã hiển thị */
+export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
+
+const dtFmt = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+const tFmt = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const dFmt = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' });
+
+/** "14:05 09/12/2026" */
+export const formatDateTime = (iso: string) => dtFmt.format(new Date(iso));
+export const formatTime = (iso: string) => tFmt.format(new Date(iso));
+export const formatDay = (d: Date) => dFmt.format(d);
+
+/** 1250000 -> "1,25tr"; 48000 -> "48k" (cho trục biểu đồ) */
+export function formatShort(v: number): string {
+  if (v >= 1_000_000) return `${(v / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}tr`;
+  if (v >= 1000) return `${Math.round(v / 1000)}k`;
+  return String(v);
+}

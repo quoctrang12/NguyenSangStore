@@ -1,14 +1,324 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { repo } from '../data/repo';
-import { buildBackup, getLastBackup, readBackupFile, restoreBackup, saveBackupFile } from '../lib/backup';
+import { QrCode } from '../components/QrCode';
+import { Sheet } from '../components/Sheet';
+import { backend } from '../data';
+import { DEFAULT_SETTINGS, type ShopSettings } from '../data/types';
+import { BANKS, bankName } from '../lib/banks';
+import { backupBlob, backupFileName, buildBackup, dataUrlToBlob, getLastBackup, markBackedUp, readBackupFile, type BackupFile } from '../lib/backup';
+import { parseProductFile, productsCsv, templateCsv, type ImportRow } from '../lib/excel';
+import { normalizeText } from '../lib/format';
+import type { FontScale, Theme } from '../lib/prefs';
+import { shareOrDownload } from '../lib/share';
 import { supabase } from '../lib/supabase';
+import { vietQrPayload } from '../lib/vietqr';
+import { useDebts } from '../state/debts';
 import { useProducts } from '../state/products';
+import { useSettings } from '../state/settings';
+import { useSync } from '../state/sync';
+import { useToast } from '../state/toast';
 
 const DAY = 24 * 60 * 60 * 1000;
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function SettingsPage() {
-  const { products, create } = useProducts();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 100);
+  }, [hash]);
+
+  return (
+    <div className="page">
+      <header className="top-bar">
+        <div className="top-row">
+          <h1>Cài đặt</h1>
+        </div>
+      </header>
+      <main className="content">
+        <ShopPanel />
+        <BankPanel />
+        <DisplayPanel />
+        <ExcelPanel />
+        <DataPanel />
+        {supabase && <AccountPanel />}
+      </main>
+    </div>
+  );
+}
+
+function ShopPanel() {
+  const { shop, saveShop } = useSettings();
+  const toast = useToast();
+  const [form, setForm] = useState(shop);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setForm(shop), [shop]);
+  const set = (k: keyof ShopSettings) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: k === 'lowStockDefault' ? Number(e.target.value.replace(/\D/g, '')) || 0 : e.target.value });
+
+  return (
+    <section className="panel">
+      <h2>Cửa hàng</h2>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            await saveShop({ storeName: form.storeName.trim() || DEFAULT_SETTINGS.storeName, address: form.address.trim(), phone: form.phone.trim(), lowStockDefault: form.lowStockDefault });
+            toast('Đã lưu');
+          } catch (err) {
+            toast(errMsg(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="field">
+          <span>Tên tiệm (hiện trên đầu trang & hoá đơn)</span>
+          <input value={form.storeName} onChange={set('storeName')} />
+        </label>
+        <label className="field">
+          <span>Địa chỉ (in trên hoá đơn)</span>
+          <input value={form.address} onChange={set('address')} placeholder="Không bắt buộc" />
+        </label>
+        <label className="field">
+          <span>Số điện thoại tiệm</span>
+          <input value={form.phone} onChange={set('phone')} inputMode="tel" placeholder="Không bắt buộc" />
+        </label>
+        <label className="field">
+          <span>Mặc định báo “sắp hết” khi tồn kho ≤</span>
+          <input value={form.lowStockDefault} onChange={set('lowStockDefault')} inputMode="numeric" />
+        </label>
+        <button className="btn primary" disabled={busy}>
+          Lưu
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function BankPanel() {
+  const { shop, saveShop } = useSettings();
+  const toast = useToast();
+  const known = BANKS.some((b) => b.bin === shop.bankBin);
+  const [bin, setBin] = useState(shop.bankBin);
+  const [other, setOther] = useState(!known && Boolean(shop.bankBin));
+  const [accountNo, setAccountNo] = useState(shop.accountNo);
+  const [accountName, setAccountName] = useState(shop.accountName);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setBin(shop.bankBin);
+    setAccountNo(shop.accountNo);
+    setAccountName(shop.accountName);
+  }, [shop.bankBin, shop.accountNo, shop.accountName]);
+
+  return (
+    <section className="panel" id="bank">
+      <h2>Chuyển khoản (mã QR)</h2>
+      <p className="muted small">Khi khách chọn chuyển khoản, app hiện mã QR có sẵn số tiền – khách quét bằng app ngân hàng bất kỳ.</p>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            await saveShop({ bankBin: bin.trim(), accountNo: accountNo.replace(/\s/g, ''), accountName: accountName.trim() });
+            toast('Đã lưu tài khoản');
+          } catch (err) {
+            toast(errMsg(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="field">
+          <span>Ngân hàng</span>
+          <select
+            value={other ? '__other' : bin}
+            onChange={(e) => {
+              if (e.target.value === '__other') {
+                setOther(true);
+                setBin('');
+              } else {
+                setOther(false);
+                setBin(e.target.value);
+              }
+            }}
+          >
+            <option value="">— Chọn ngân hàng —</option>
+            {BANKS.map((b) => (
+              <option key={b.bin} value={b.bin}>
+                {b.name}
+              </option>
+            ))}
+            <option value="__other">Ngân hàng khác (nhập mã BIN)</option>
+          </select>
+        </label>
+        {other && (
+          <label className="field">
+            <span>Mã BIN ngân hàng (6 số)</span>
+            <input value={bin} onChange={(e) => setBin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" />
+          </label>
+        )}
+        <label className="field">
+          <span>Số tài khoản</span>
+          <input value={accountNo} onChange={(e) => setAccountNo(e.target.value.replace(/[^\dA-Za-z]/g, ''))} inputMode="numeric" autoComplete="off" />
+        </label>
+        <label className="field">
+          <span>Tên chủ tài khoản</span>
+          <input value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="NGUYEN VAN A" autoComplete="off" />
+        </label>
+        {bin.length === 6 && accountNo.length >= 6 && (
+          <div className="qr-box">
+            <QrCode value={vietQrPayload({ bin, accountNo })} size={180} />
+            <span className="muted small">
+              Mã thử (không có số tiền): {bankName(bin)} · {accountNo}. Hãy quét thử bằng app ngân hàng để kiểm tra đúng tên.
+            </span>
+          </div>
+        )}
+        <button className="btn primary" disabled={busy}>
+          Lưu tài khoản
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function DisplayPanel() {
+  const { prefs, setPrefs } = useSettings();
+  const fonts: { v: FontScale; l: string }[] = [
+    { v: 'normal', l: 'Vừa' },
+    { v: 'large', l: 'Lớn' },
+    { v: 'xlarge', l: 'Rất lớn' },
+  ];
+  const themes: { v: Theme; l: string }[] = [
+    { v: 'auto', l: 'Theo máy' },
+    { v: 'light', l: 'Sáng' },
+    { v: 'dark', l: 'Tối' },
+  ];
+  return (
+    <section className="panel">
+      <h2>Hiển thị</h2>
+      <div className="field">
+        <span>Cỡ chữ</span>
+        <div className="segmented">
+          {fonts.map((f) => (
+            <button key={f.v} className={prefs.fontScale === f.v ? 'active' : ''} onClick={() => setPrefs({ fontScale: f.v })}>
+              {f.l}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Giao diện</span>
+        <div className="segmented">
+          {themes.map((t) => (
+            <button key={t.v} className={prefs.theme === t.v ? 'active' : ''} onClick={() => setPrefs({ theme: t.v })}>
+              {t.l}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ExcelPanel() {
+  const { products, importRows } = useProducts();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<{ rows: ImportRow[]; errors: string[]; fresh: number; existing: number } | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    try {
+      const { rows, errors } = await parseProductFile(file);
+      const names = new Set(products.map((p) => normalizeText(p.name)));
+      const codes = new Set(products.map((p) => p.barcode).filter(Boolean));
+      const existing = rows.filter((r) => (r.barcode && codes.has(r.barcode)) || names.has(normalizeText(r.name))).length;
+      setPreview({ rows, errors, existing, fresh: rows.length - existing });
+    } catch (e) {
+      toast(errMsg(e));
+    } finally {
+      if (input.current) input.current.value = '';
+    }
+  }
+
+  return (
+    <section className="panel" id="excel">
+      <h2>Nhập / xuất Excel</h2>
+      <p className="muted small">
+        File Excel (.xlsx) hoặc CSV, dòng đầu là tiêu đề: <b>Tên sản phẩm, Giá bán</b>, và tuỳ chọn Giá nhập, Nhóm hàng, Mã vạch, Tồn kho, Đơn vị. Sản phẩm đã có (trùng tên hoặc mã vạch) sẽ
+        được cập nhật.
+      </p>
+      <div className="stack">
+        <button className="btn primary" onClick={() => input.current?.click()}>
+          Nhập từ file Excel / CSV
+        </button>
+        <div className="row">
+          <button className="btn" onClick={() => void shareOrDownload(templateCsv(), 'mau-nhap-san-pham.csv', 'File mẫu').catch(() => {})}>
+            Tải file mẫu
+          </button>
+          <button className="btn" disabled={!products.length} onClick={() => void shareOrDownload(productsCsv(products), 'danh-sach-san-pham.csv', 'Danh sách sản phẩm').catch(() => {})}>
+            Xuất danh sách
+          </button>
+        </div>
+      </div>
+      <input ref={input} type="file" accept=".xlsx,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+
+      {preview && (
+        <Sheet title="Nhập sản phẩm" onClose={() => !progress && setPreview(null)}>
+          <div className="form">
+            <p>
+              Đọc được <b>{preview.rows.length}</b> sản phẩm: <b>{preview.fresh}</b> mới, <b>{preview.existing}</b> cập nhật.
+            </p>
+            {preview.errors.length > 0 && (
+              <div className="alert">
+                {preview.errors.slice(0, 5).map((e) => (
+                  <div key={e}>{e}</div>
+                ))}
+                {preview.errors.length > 5 && <div>… và {preview.errors.length - 5} lỗi khác</div>}
+              </div>
+            )}
+            <ul className="rows compact">
+              {preview.rows.slice(0, 8).map((r) => (
+                <li key={r.line}>
+                  {r.name} {r.price !== undefined && <span className="muted">· {r.price.toLocaleString('vi-VN')}đ</span>}
+                </li>
+              ))}
+              {preview.rows.length > 8 && <li className="muted">… và {preview.rows.length - 8} sản phẩm khác</li>}
+            </ul>
+            {progress && <p className="ok">{progress}</p>}
+            <button
+              className="btn primary big"
+              disabled={Boolean(progress) || preview.rows.length === 0}
+              onClick={async () => {
+                try {
+                  const r = await importRows(preview.rows, (d) => setProgress(`Đang nhập ${d}/${preview.rows.length}…`));
+                  toast(`Đã thêm ${r.created}, cập nhật ${r.updated} sản phẩm`);
+                  setPreview(null);
+                } catch (e) {
+                  toast(errMsg(e));
+                } finally {
+                  setProgress(null);
+                }
+              }}
+            >
+              Nhập {preview.rows.length} sản phẩm
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </section>
+  );
+}
+
+function DataPanel() {
+  const { products, create, reload } = useProducts();
+  const debts = useDebts();
+  const { shop, saveShop } = useSettings();
+  const { pending, syncing, syncNow, online } = useSync();
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,17 +332,65 @@ export function SettingsPage() {
     setBusy(true);
     setError(null);
     try {
-      const backup = await buildBackup(products, (n) => setStatus(`Đang gom ảnh ${n}/${products.length}…`));
+      setStatus('Đang tải đơn hàng…');
+      const orders = await backend.list('orders');
+      const backup = await buildBackup({ products, orders, customers: debts.customers, debts: debts.entries, settings: shop }, (n) => setStatus(`Đang gom ảnh ${n}/${products.length}…`));
       setStatus('Đang lưu file…');
-      await saveBackupFile(backup);
+      await shareOrDownload(backupBlob(backup), backupFileName(backup), 'Sao lưu Tạp hoá');
+      markBackedUp();
       setLastBackup(getLastBackup());
-      setStatus(`Đã sao lưu ${backup.products.length} sản phẩm.`);
+      setStatus(`Đã sao lưu ${backup.products.length} sản phẩm, ${orders.length} đơn, ${debts.customers.length} khách.`);
     } catch (e) {
       setStatus(null);
-      setError(e instanceof Error ? e.message : String(e));
+      if (errMsg(e) !== 'Đã huỷ') setError(errMsg(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function restore(b: BackupFile) {
+    const names = new Set(products.map((p) => normalizeText(p.name)));
+    const ids = new Set(products.map((p) => p.id));
+    let added = 0;
+    let skipped = 0;
+    for (const [i, item] of b.products.entries()) {
+      setStatus(`Đang nhập sản phẩm ${i + 1}/${b.products.length}…`);
+      const key = normalizeText(item.name ?? '');
+      if (!key || names.has(key) || (item.id && ids.has(item.id))) {
+        skipped++;
+        continue;
+      }
+      await create(
+        {
+          name: item.name,
+          price: Number(item.price) || 0,
+          barcode: item.barcode ?? null,
+          category: item.category ?? null,
+          cost: item.cost ?? null,
+          stock: item.stock ?? null,
+          lowStock: item.lowStock ?? null,
+          unit: item.unit ?? null,
+          units: item.units ?? [],
+          image: item.image ? await dataUrlToBlob(item.image) : undefined,
+        },
+        item.id,
+      );
+      names.add(key);
+      added++;
+    }
+    let extra = 0;
+    const customerIds = new Set(debts.customers.map((c) => c.id));
+    for (const c of b.customers ?? []) if (!customerIds.has(c.id)) (await backend.insert('customers', c), extra++);
+    const entryIds = new Set(debts.entries.map((e) => e.id));
+    for (const d of b.debts ?? []) if (!entryIds.has(d.id)) (await backend.insert('debts', d), extra++);
+    if (b.orders?.length) {
+      setStatus('Đang nhập đơn hàng…');
+      const orderIds = new Set((await backend.list('orders')).map((o) => o.id));
+      for (const o of b.orders) if (!orderIds.has(o.id)) (await backend.insert('orders', o), extra++);
+    }
+    if (b.settings && !shop.accountNo) await saveShop({ ...b.settings });
+    await Promise.all([reload(true), debts.reload()]);
+    return { added, skipped, extra };
   }
 
   async function onImport(file: File | undefined) {
@@ -40,17 +398,18 @@ export function SettingsPage() {
     setBusy(true);
     setError(null);
     try {
-      const backup = await readBackupFile(file);
-      const date = new Date(backup.exportedAt).toLocaleString('vi-VN');
-      if (!confirm(`Nhập ${backup.products.length} sản phẩm từ bản sao lưu ngày ${date}?\nSản phẩm trùng tên sẽ được bỏ qua.`)) {
+      const b = await readBackupFile(file);
+      const date = new Date(b.exportedAt).toLocaleString('vi-VN');
+      const more = b.version === 2 ? `, ${b.orders?.length ?? 0} đơn, ${b.customers?.length ?? 0} khách` : '';
+      if (!confirm(`Khôi phục bản sao lưu ngày ${date} (${b.products.length} sản phẩm${more})?\nDữ liệu đã có sẽ được giữ nguyên, chỉ thêm phần còn thiếu.`)) {
         setStatus(null);
         return;
       }
-      const { added, skipped } = await restoreBackup(backup, products, create, (d, t) => setStatus(`Đang nhập ${d}/${t}…`));
-      setStatus(`Đã thêm ${added} sản phẩm${skipped ? `, bỏ qua ${skipped} sản phẩm trùng tên` : ''}.`);
+      const r = await restore(b);
+      setStatus(`Đã thêm ${r.added} sản phẩm${r.skipped ? ` (bỏ qua ${r.skipped} đã có)` : ''}${r.extra ? `, ${r.extra} dòng đơn hàng/sổ nợ` : ''}.`);
     } catch (e) {
       setStatus(null);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errMsg(e));
     } finally {
       setBusy(false);
       if (fileInput.current) fileInput.current.value = '';
@@ -58,61 +417,41 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="page">
-      <header className="top-bar">
-        <div className="top-row">
-          <h1>Cài đặt</h1>
+    <section className="panel">
+      <h2>Dữ liệu & sao lưu</h2>
+      {backend.mode === 'cloud' ? (
+        <p className="small">
+          <strong>Lưu trên Supabase</strong> – dùng chung mọi thiết bị đã đăng nhập; mỗi ngày tự “đánh thức” để không bị tạm dừng. Mất mạng vẫn bán được, đơn tự đồng bộ sau.
+        </p>
+      ) : (
+        <p className="small">
+          <strong>Lưu trên máy này</strong> – xoá dữ liệu trình duyệt hoặc đổi máy sẽ mất, hãy sao lưu thường xuyên.
+        </p>
+      )}
+      {backend.mode === 'cloud' && (
+        <div className="sync-row">
+          <span className={online ? 'ok' : 'warn'}>{online ? 'Đang có mạng' : 'Đang mất mạng'}</span>
+          <span className="muted small">{pending ? `${pending} đơn chờ gửi` : 'Đã đồng bộ hết'}</span>
+          <button className="btn small" disabled={syncing || !online} onClick={() => void syncNow()}>
+            <Icon name="refresh" size={16} /> Đồng bộ
+          </button>
         </div>
-      </header>
-      <main className="content">
-        <section className="panel">
-          <h2>Nơi lưu dữ liệu</h2>
-          {repo.mode === 'cloud' ? (
-            <p>
-              <strong>Supabase (đám mây)</strong> – dùng chung trên mọi thiết bị đã đăng nhập. Mỗi ngày hệ thống tự “đánh
-              thức” Supabase để dự án không bị tạm dừng.
-            </p>
-          ) : (
-            <p>
-              <strong>Trên máy này</strong> – dữ liệu nằm trong trình duyệt của điện thoại. Xoá dữ liệu trình duyệt hoặc
-              đổi máy sẽ mất, hãy sao lưu thường xuyên.
-            </p>
-          )}
-          <p className="muted small">{products.length} sản phẩm</p>
-        </section>
-
-        <section className="panel">
-          <h2>Sao lưu</h2>
-          <p className="muted small">
-            Xuất toàn bộ sản phẩm (kèm ảnh) ra 1 file. Lưu file vào Google Drive / Zalo / Tệp để phòng khi mất dữ liệu.
-          </p>
-          <p className={needBackup ? 'warn' : 'muted small'}>
-            {lastBackup
-              ? `Lần sao lưu gần nhất: ${new Date(lastBackup).toLocaleString('vi-VN')}${daysSince ? ` (${daysSince} ngày trước)` : ''}`
-              : 'Chưa sao lưu lần nào.'}
-          </p>
-          <div className="stack">
-            <button className="btn primary big" disabled={busy || products.length === 0} onClick={() => void onExport()}>
-              Sao lưu ngay
-            </button>
-            <button className="btn big" disabled={busy} onClick={() => fileInput.current?.click()}>
-              Khôi phục từ file sao lưu
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(e) => void onImport(e.target.files?.[0])}
-            />
-          </div>
-          {status && <p className="ok">{status}</p>}
-          {error && <div className="alert">{error}</div>}
-        </section>
-
-        {supabase && <AccountPanel />}
-      </main>
-    </div>
+      )}
+      <p className={needBackup ? 'warn' : 'muted small'}>
+        {lastBackup ? `Sao lưu gần nhất: ${new Date(lastBackup).toLocaleString('vi-VN')}${daysSince ? ` (${daysSince} ngày trước)` : ''}` : 'Chưa sao lưu lần nào.'}
+      </p>
+      <div className="stack">
+        <button className="btn primary big" disabled={busy || products.length === 0} onClick={() => void onExport()}>
+          Sao lưu ngay
+        </button>
+        <button className="btn big" disabled={busy} onClick={() => fileInput.current?.click()}>
+          Khôi phục từ file sao lưu
+        </button>
+        <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => void onImport(e.target.files?.[0])} />
+      </div>
+      {status && <p className="ok">{status}</p>}
+      {error && <div className="alert">{error}</div>}
+    </section>
   );
 }
 
