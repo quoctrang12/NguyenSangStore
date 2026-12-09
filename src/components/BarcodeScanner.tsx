@@ -1,32 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { playSound } from '../lib/sound';
 import { Sheet } from './Sheet';
 
 interface Props {
   title?: string;
   /** true = quét liên tục (bán hàng); false = đóng sau mã đầu tiên */
   continuous?: boolean;
-  onDetected(code: string): void;
+  /** Trả về false nếu mã không dùng được (VD: chưa có sản phẩm) -> kêu tiếng báo lỗi */
+  onDetected(code: string): boolean | void;
   onClose(): void;
   /** Dòng thông báo dưới khung hình (VD: tên sản phẩm vừa quét) */
   status?: string | null;
   children?: ReactNode;
-}
-
-function beep() {
-  try {
-    const ctx = new AudioContext();
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.frequency.value = 1500;
-    g.gain.value = 0.08;
-    o.connect(g).connect(ctx.destination);
-    o.start();
-    o.stop(ctx.currentTime + 0.09);
-    o.onended = () => void ctx.close();
-  } catch {
-    /* không có âm thanh cũng được */
-  }
-  navigator.vibrate?.(40);
 }
 
 /** Quét mã vạch bằng camera sau (dùng thư viện ZXing, chạy được cả iPhone lẫn Android) */
@@ -69,8 +54,7 @@ export function BarcodeScanner({ title = 'Quét mã vạch', continuous = false,
             // Bỏ qua cùng một mã quét lặp lại trong 1,5 giây
             if (code === last.current.code && now - last.current.at < 1500) return;
             last.current = { code, at: now };
-            beep();
-            cb.current(code);
+            playSound(cb.current(code) === false ? 'error' : 'ok');
             if (!continuous) controls.stop();
           },
         );

@@ -195,3 +195,34 @@ drop policy if exists "owner delete images" on storage.objects;
 create policy "owner delete images" on storage.objects
   for delete to authenticated
   using (bucket_id = 'product-images');
+
+------------------------------------------------------------
+-- 8. ĐĂNG NHẬP BẰNG SỐ ĐIỆN THOẠI
+--    Danh sách số được phép vào (sửa trong Cài đặt của app).
+--    Hàm /api/phone-login (Vercel) đọc bảng này bằng khoá bí mật.
+------------------------------------------------------------
+create table if not exists public.login_phones (
+  id         uuid primary key default gen_random_uuid(),
+  phone      text not null unique,
+  name       text,
+  created_at timestamptz not null default now()
+);
+alter table public.login_phones enable row level security;
+drop policy if exists "owner full access" on public.login_phones;
+create policy "owner full access" on public.login_phones
+  for all to authenticated using (true) with check (true);
+
+-- Nhật ký đăng nhập: chống dò số (khoá tạm khi nhập sai nhiều lần) + xem ai đã vào
+create table if not exists public.login_attempts (
+  id         bigserial primary key,
+  ip         text,
+  phone      text,
+  name       text,
+  ok         boolean not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists login_attempts_time_idx on public.login_attempts (created_at desc);
+alter table public.login_attempts enable row level security;
+drop policy if exists "owner read" on public.login_attempts;
+create policy "owner read" on public.login_attempts
+  for select to authenticated using (true);

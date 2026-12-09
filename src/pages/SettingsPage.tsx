@@ -8,9 +8,10 @@ import { DEFAULT_SETTINGS, type ShopSettings } from '../data/types';
 import { BANKS, bankName } from '../lib/banks';
 import { backupBlob, backupFileName, buildBackup, dataUrlToBlob, getLastBackup, markBackedUp, readBackupFile, type BackupFile } from '../lib/backup';
 import { parseProductFile, productsCsv, templateCsv, type ImportRow } from '../lib/excel';
-import { normalizeText } from '../lib/format';
+import { formatDateTime, normalizeText } from '../lib/format';
 import type { FontScale, Theme } from '../lib/prefs';
 import { shareOrDownload } from '../lib/share';
+import { playSound } from '../lib/sound';
 import { supabase } from '../lib/supabase';
 import { vietQrPayload } from '../lib/vietqr';
 import { useDebts } from '../state/debts';
@@ -41,6 +42,7 @@ export function SettingsPage() {
         <DisplayPanel />
         <ExcelPanel />
         <DataPanel />
+        {supabase && <PhonesPanel />}
         {supabase && <AccountPanel />}
       </main>
     </div>
@@ -217,6 +219,23 @@ function DisplayPanel() {
               {t.l}
             </button>
           ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Tiếng bíp khi quét mã vạch</span>
+        <div className="segmented">
+          <button
+            className={prefs.sound ? 'active' : ''}
+            onClick={() => {
+              setPrefs({ sound: true });
+              playSound('ok');
+            }}
+          >
+            Bật
+          </button>
+          <button className={!prefs.sound ? 'active' : ''} onClick={() => setPrefs({ sound: false })}>
+            Tắt
+          </button>
         </div>
       </div>
     </section>
@@ -455,6 +474,130 @@ function DataPanel() {
   );
 }
 
+interface LoginPhone {
+  id: string;
+  phone: string;
+  name: string | null;
+}
+interface LoginAttempt {
+  id: number;
+  phone: string | null;
+  name: string | null;
+  ok: boolean;
+  created_at: string;
+}
+
+/** "+84 912 345 678" -> "0912345678" (giống api/phone-login.ts) */
+function normalizePhone(input: string) {
+  let d = input.replace(/\D/g, '');
+  if (d.startsWith('84') && d.length === 11) d = '0' + d.slice(2);
+  return d;
+}
+const prettyPhone = (p: string) => p.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3');
+
+function PhonesPanel() {
+  const toast = useToast();
+  const [phones, setPhones] = useState<LoginPhone[] | null>(null);
+  const [recent, setRecent] = useState<LoginAttempt[]>([]);
+  const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    const [p, r] = await Promise.all([
+      supabase!.from('login_phones').select('id, phone, name').order('created_at'),
+      supabase!.from('login_attempts').select('id, phone, name, ok, created_at').order('created_at', { ascending: false }).limit(8),
+    ]);
+    if (p.error)
+      setError(p.error.message.includes('login_phones') ? 'Cần chạy lại supabase/schema.sql để bật tính năng này' : p.error.message);
+    else setPhones(p.data as LoginPhone[]);
+    if (!r.error) setRecent(r.data as LoginAttempt[]);
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const p = normalizePhone(phone);
+    if (!/^0\d{9}$/.test(p)) return setError('Số điện thoại cần đủ 10 số, VD: 0912345678');
+    if (phones?.some((x) => x.phone === p)) return setError('Số này đã có trong danh sách');
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase!.from('login_phones').insert({ phone: p, name: name.trim() || null });
+    setBusy(false);
+    if (error) return setError(error.message);
+    setPhone('');
+    setName('');
+    toast(`Đã thêm ${prettyPhone(p)}`);
+    void load();
+  }
+
+  async function remove(p: LoginPhone) {
+    if (!confirm(`Xoá số ${prettyPhone(p.phone)}${p.name ? ` (${p.name})` : ''}? Số này sẽ không vào được nữa.`)) return;
+    const { error } = await supabase!.from('login_phones').delete().eq('id', p.id);
+    if (error) return toast(error.message);
+    void load();
+  }
+
+  return (
+    <section className="panel" id="sdt">
+      <h2>Số điện thoại được vào</h2>
+      <p className="muted small">
+        Ở màn hình đăng nhập chỉ cần nhập một số trong danh sách này là vào được, không cần mật khẩu. Ai biết số cũng vào được, nên chỉ thêm
+        số của người trong nhà.
+      </p>
+      {phones && phones.length === 0 && <p className="muted">Chưa có số nào.</p>}
+      {phones && phones.length > 0 && (
+        <ul className="rows">
+          {phones.map((p) => (
+            <li key={p.id} className="phone-row">
+              <Icon name="phone" size={20} />
+              <div>
+                <strong>{prettyPhone(p.phone)}</strong>
+                {p.name && <span className="muted small">{p.name}</span>}
+              </div>
+              <button className="icon-btn small" aria-label={`Xoá số ${p.phone}`} onClick={() => void remove(p)}>
+                <Icon name="trash" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="form" onSubmit={add}>
+        <div className="field-row">
+          <label className="field grow">
+            <span>Số điện thoại</span>
+            <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0912345678" />
+          </label>
+          <label className="field grow">
+            <span>Tên (không bắt buộc)</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Mẹ" />
+          </label>
+        </div>
+        {error && <div className="alert">{error}</div>}
+        <button className="btn big" disabled={busy || !phone.trim()}>
+          <Icon name="plus" size={18} /> Thêm số
+        </button>
+      </form>
+      {recent.length > 0 && (
+        <>
+          <h3 className="small">Lần vào gần đây</h3>
+          <ul className="rows compact">
+            {recent.map((r) => (
+              <li key={r.id} className={r.ok ? '' : 'warn'}>
+                {formatDateTime(r.created_at)} · {r.phone ? prettyPhone(r.phone) : '?'}
+                {r.name ? ` (${r.name})` : ''} · {r.ok ? 'vào được' : 'bị từ chối'}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 function AccountPanel() {
   const [email, setEmail] = useState<string | null>(null);
   const [pw, setPw] = useState('');
@@ -484,7 +627,8 @@ function AccountPanel() {
 
   return (
     <section className="panel">
-      <h2>Tài khoản</h2>
+      <h2>Tài khoản email</h2>
+      <p className="muted small">Dùng khi đăng nhập bằng email & mật khẩu (dự phòng khi chưa có số điện thoại).</p>
       {email && <p className="muted small">Đang đăng nhập: {email}</p>}
       <form className="form" onSubmit={changePassword}>
         <label className="field">

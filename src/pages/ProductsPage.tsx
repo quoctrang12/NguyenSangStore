@@ -81,7 +81,9 @@ export function ProductsPage() {
     } else {
       setUnknownCode(code);
       setScanStatus(`Mã ${code} chưa có trong danh sách`);
+      return false;
     }
+    return true;
   }
 
   return (

@@ -9,10 +9,12 @@ export interface Prefs {
   theme: Theme;
   view: ViewMode;
   sort: SortMode;
+  /** Tiếng bíp khi quét mã vạch */
+  sound: boolean;
 }
 
 const KEY = 'nss-prefs';
-const DEFAULT: Prefs = { fontScale: 'normal', theme: 'auto', view: 'grid', sort: 'name' };
+const DEFAULT: Prefs = { fontScale: 'normal', theme: 'auto', view: 'grid', sort: 'name', sound: true };
 
 export function loadPrefs(): Prefs {
   try {

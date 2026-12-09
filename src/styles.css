@@ -384,6 +384,10 @@ html[data-fs='xlarge'] .nav-item { font-size: 0.62rem; }
 /* ================= Đăng nhập / chung ================= */
 .login { max-width: 400px; margin: 0 auto; padding: calc(48px + var(--safe-t)) 20px 24px; display: grid; gap: 16px; justify-items: center; }
 .login .form { width: 100%; }
+.login .big-input { font-size: 1.5rem; letter-spacing: 0.04em; text-align: center; padding: 14px; }
+.phone-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--card-2); border-radius: 12px; }
+.phone-row > div { flex: 1; min-width: 0; }
+.phone-row strong { display: block; letter-spacing: 0.03em; }
 .splash { min-height: 100dvh; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 
 .toast {
