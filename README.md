@@ -1,4 +1,4 @@
-# Tạp hoá Nguyên Sang – Web quản lý tiệm (dùng trên điện thoại)
+# Tạp hoá Nguyễn Sang – Web quản lý tiệm (dùng trên điện thoại)
 
 Ứng dụng web một trang (SPA, React + Vite) để quản lý sản phẩm và tính tiền tại quầy.
 

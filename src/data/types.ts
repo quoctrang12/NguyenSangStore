@@ -94,7 +94,7 @@ export interface ShopSettings {
 }
 
 export const DEFAULT_SETTINGS: ShopSettings = {
-  storeName: 'Tạp hoá Nguyên Sang',
+  storeName: 'Tạp hoá Nguyễn Sang',
   address: '',
   phone: '',
   bankBin: '',

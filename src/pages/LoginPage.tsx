@@ -61,7 +61,7 @@ export function LoginPage() {
   return (
     <div className="login">
       <img src="/icon.svg" alt="" width={88} height={88} />
-      <h1>Tạp hoá Nguyên Sang</h1>
+      <h1>Tạp hoá Nguyễn Sang</h1>
       {mode === 'phone' ? (
         <form className="form" onSubmit={onPhone}>
           <label className="field">
